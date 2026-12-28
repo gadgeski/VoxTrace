@@ -4,9 +4,9 @@
 
 ## 開発状況
 
-**Phase 0 · 開発環境の整備**
+**Phase 1 · ダークテーマとメイン画面**
 
-現在はJetpack Composeの初期画面に「Hello Android!」を表示する段階です。音声処理とファイル操作は今後実装します。
+音声抽出とノイズ除去のスイッチを操作できます。表示中の波形はサンプルです。ファイルの読み込み、音声処理、比較再生、WAV保存は今後実装します。
 
 ## 開発環境
 
@@ -28,12 +28,12 @@ macOSまたはLinuxで、プロジェクトのルートから次のコマンド�
 ./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
-デバッグ用APKは `app/build/outputs/apk/debug/app-debug.apk` に生成されます。実機ではAndroid Studioで端末を選び、`app` を実行して初期画面を確認します。
+デバッグ用APKは `app/build/outputs/apk/debug/app-debug.apk` に生成されます。実機ではAndroid Studioで端末を選び、`app` を実行してメイン画面を確認します。
 
 ## ロードマップ
 
 - [x] Phase 0 — プロジェクトの初期設定とビルド環境の整備
-- [ ] Phase 1 — ダークテーマとメイン画面
+- [x] Phase 1 — ダークテーマとメイン画面
 - [ ] Phase 2–3 — 音声・動画の選択と原音の再生
 - [ ] Phase 4–5 — PCM変換、波形表示、WAV保存
 - [ ] Phase 6–7 — ノイズ除去と加工前後の比較再生

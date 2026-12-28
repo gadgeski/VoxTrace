@@ -1,0 +1,201 @@
+package com.gadgeski.voxtrace.ui.screen
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.gadgeski.voxtrace.R
+import com.gadgeski.voxtrace.ui.theme.VoxTraceTheme
+import kotlin.math.abs
+import kotlin.math.sin
+
+private val panelShape = RoundedCornerShape(16.dp)
+private val buttonShape = RoundedCornerShape(12.dp)
+
+@Composable
+fun MainScreen(onOpenFile: () -> Unit) {
+    var voice by rememberSaveable { mutableStateOf(true) }
+    var noise by rememberSaveable { mutableStateOf(true) }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+                Header()
+                Spacer(Modifier.height(20.dp))
+                WaveformPanel()
+                Spacer(Modifier.height(14.dp))
+                Button(onOpenFile, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = buttonShape) {
+                    Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(21.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.open_file))
+                }
+                SectionTitle(R.string.processing)
+                Surface(shape = panelShape) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        Effect(R.drawable.ic_voice, R.string.voice, voice) { voice = it }
+                        HorizontalDivider()
+                        Effect(R.drawable.ic_noise, R.string.noise, noise) { noise = it }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {}, enabled = false, shape = buttonShape,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    ),
+                ) {
+                    Text(stringResource(R.string.process))
+                }
+                SectionTitle(R.string.compare)
+                PlaybackPanel()
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header() {
+    val colors = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_noise), null, Modifier.size(34.dp), tint = colors.primary)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+        Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(16.dp), tint = colors.primary)
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.local), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun SectionTitle(title: Int) {
+    Text(
+        stringResource(title), Modifier.padding(top = 22.dp, bottom = 10.dp),
+        style = MaterialTheme.typography.titleMedium,
+    )
+}
+
+@Composable
+private fun Effect(icon: Int, label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val colors = MaterialTheme.colorScheme
+        Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (checked) colors.primary else colors.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(label), Modifier.weight(1f))
+        Switch(checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun PlaybackPanel() {
+    val colors = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).background(colors.surface, buttonShape).padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf(R.string.original, R.string.processed).forEach { label ->
+                TextButton(
+                    {}, Modifier.weight(1f), enabled = false, shape = buttonShape,
+                    colors = ButtonDefaults.textButtonColors(
+                        disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.8f),
+                        disabledContainerColor = if (label == R.string.original) colors.surfaceVariant else colors.surface,
+                    ),
+                ) { Text(stringResource(label)) }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        FilledIconButton({}, Modifier.size(52.dp), enabled = false) {
+            Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play))
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    OutlinedButton(
+        onClick = {}, enabled = false, shape = buttonShape,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        colors = ButtonDefaults.outlinedButtonColors(
+            disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.8f),
+        ),
+    ) {
+        Icon(painterResource(R.drawable.ic_download), null, Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.save))
+    }
+}
+
+@Composable
+private fun WaveformPanel() {
+    val colors = MaterialTheme.colorScheme
+    val label = MaterialTheme.typography.labelSmall
+    Surface(Modifier.border(1.dp, colors.outlineVariant, panelShape), shape = panelShape) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.waveform), Modifier.weight(1f), color = colors.primary, style = label)
+                Text(stringResource(R.string.sample), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            SampleWaveform(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(96.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("00:00", style = label)
+                Text("--:--", style = label, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SampleWaveform(modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val grid = colors.outlineVariant.copy(alpha = 0.65f)
+        for (i in 0..12) {
+            val x = size.width * i / 12
+            drawLine(grid, Offset(x, 0f), Offset(x, size.height))
+        }
+        for (i in 0..4) {
+            val y = size.height * i / 4
+            drawLine(grid, Offset(0f, y), Offset(size.width, y))
+        }
+        val brush = Brush.horizontalGradient(listOf(colors.primary.copy(alpha = 0.35f), colors.primary,
+            colors.primary, colors.primary.copy(alpha = 0.35f)))
+        val count = (size.width / 3.dp.toPx()).toInt().coerceAtLeast(1)
+        repeat(count) { index ->
+            val t = (index + 0.5f) / count
+            val x = t * size.width
+            val envelope = abs(sin(t * 16f) * sin(t * 3.14f))
+            val height = center.y * (0.04f + envelope * (0.32f + 0.6f * abs(sin(index * 7.1f))))
+            drawLine(brush, Offset(x, center.y - height), Offset(x, center.y + height), 1.6.dp.toPx(), StrokeCap.Round)
+        }
+    }
+}
+
+@Preview(locale = "ja", widthDp = 390, heightDp = 844)
+@Composable
+private fun MainScreenPreview() {
+    VoxTraceTheme { MainScreen(onOpenFile = {}) }
+}
