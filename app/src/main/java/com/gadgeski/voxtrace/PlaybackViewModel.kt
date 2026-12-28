@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 data class PlaybackState(
     val positionMs: Long = 0,
@@ -40,7 +41,7 @@ class PlaybackViewModel(application: Application) : AndroidViewModel(application
             } else if (ticker == null) {
                 ticker = viewModelScope.launch {
                     while (player.isPlaying) {
-                        delay(200)
+                        delay(200.milliseconds)
                         update(player)
                     }
                 }
@@ -56,7 +57,7 @@ class PlaybackViewModel(application: Application) : AndroidViewModel(application
             mutableState.value = PlaybackState(durationMs = file.durationMs ?: 0)
         }
         if (player != null) return
-        val engine = ExoPlayer.Builder(getApplication<Application>())
+        val engine = ExoPlayer.Builder(getApplication())
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .build()

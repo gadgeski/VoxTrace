@@ -9,10 +9,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModelProvider
+import com.gadgeski.voxtrace.audio.Waveform
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -38,6 +40,12 @@ class PlaybackTest {
                 models[ImportViewModel::class.java].open(uri)
                 models[PlaybackViewModel::class.java]
             }
+            val waveform = compose.runOnIdle {
+                ViewModelProvider(compose.activity)[ImportViewModel::class.java].waveform
+            }
+            compose.waitUntil(15_000) { waveform.value is Waveform.Ready }
+            val silent = waveform.value as Waveform.Ready
+            assertTrue(silent.peaks.isNotEmpty() && silent.peaks.all { it == 0f })
             val state = playback.state
             compose.waitUntil(15_000) { state.value.seekable }
             assertEquals(30_000L, state.value.durationMs)
@@ -49,6 +57,7 @@ class PlaybackTest {
             compose.waitUntil(5_000) { state.value.positionMs in 11_900..12_100 }
             compose.activityRule.scenario.recreate()
             compose.waitUntil(10_000) { state.value.seekable && !state.value.buffering }
+            assertTrue(waveform.value === silent)
             assertFalse(state.value.playing)
             assertEquals(12_000L, state.value.positionMs)
             compose.runOnIdle { playback.seek(29_500) }
