@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -30,6 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.gadgeski.voxtrace.ImportState
 import com.gadgeski.voxtrace.MediaFile
+import com.gadgeski.voxtrace.PlaybackState
 import com.gadgeski.voxtrace.R
 import java.util.Locale
 import com.gadgeski.voxtrace.ui.theme.VoxTraceTheme
@@ -40,7 +43,13 @@ private val panelShape = RoundedCornerShape(16.dp)
 private val buttonShape = RoundedCornerShape(12.dp)
 
 @Composable
-fun MainScreen(state: ImportState, onOpenFile: () -> Unit) {
+fun MainScreen(
+    state: ImportState,
+    playback: PlaybackState,
+    onToggle: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onOpenFile: () -> Unit,
+) {
     var voice by rememberSaveable { mutableStateOf(true) }
     var noise by rememberSaveable { mutableStateOf(true) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -93,7 +102,9 @@ fun MainScreen(state: ImportState, onOpenFile: () -> Unit) {
                     Text(stringResource(R.string.process))
                 }
                 SectionTitle(R.string.compare)
-                PlaybackPanel()
+                PlaybackPanel(
+                    playback, state.file != null && !state.loading, onToggle, onSeek,
+                )
             }
         }
     }
@@ -136,7 +147,12 @@ private fun Effect(icon: Int, label: Int, checked: Boolean, onChange: (Boolean) 
 }
 
 @Composable
-private fun PlaybackPanel() {
+private fun PlaybackPanel(
+    playback: PlaybackState,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    onSeek: (Long) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -147,15 +163,36 @@ private fun PlaybackPanel() {
                 TextButton(
                     {}, Modifier.weight(1f), enabled = false, shape = buttonShape,
                     colors = ButtonDefaults.textButtonColors(
-                        disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.8f),
+                        disabledContentColor = if (enabled && label == R.string.original) {
+                            colors.primary
+                        } else colors.onSurfaceVariant.copy(alpha = 0.8f),
                         disabledContainerColor = if (label == R.string.original) colors.surfaceVariant else colors.surface,
                     ),
                 ) { Text(stringResource(label)) }
             }
         }
         Spacer(Modifier.width(12.dp))
-        FilledIconButton({}, Modifier.size(52.dp), enabled = false) {
-            Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play))
+        FilledIconButton(onToggle, Modifier.size(52.dp), enabled = enabled) {
+            val action = when {
+                playback.failed -> R.string.retry
+                playback.playing -> R.string.pause
+                else -> R.string.play
+            }
+            Icon(
+                painterResource(if (playback.playing) R.drawable.ic_pause else R.drawable.ic_play),
+                stringResource(action),
+            )
+        }
+    }
+    if (enabled) {
+        if (playback.failed) {
+            Text(
+                stringResource(R.string.play_failed),
+                Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                color = colors.error,
+            )
+        } else {
+            PlaybackTimeline(playback, onSeek)
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -170,6 +207,36 @@ private fun PlaybackPanel() {
         Icon(painterResource(R.drawable.ic_download), null, Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.save))
+    }
+}
+
+@Composable
+private fun PlaybackTimeline(playback: PlaybackState, onSeek: (Long) -> Unit) {
+    val duration = playback.durationMs
+    var preview by remember(duration) { mutableStateOf<Float?>(null) }
+    val position = preview?.toLong() ?: playback.positionMs
+    val description = stringResource(R.string.seek)
+    val elapsed = formatDuration(position)
+    Slider(
+        value = position.toFloat(),
+        onValueChange = { preview = it },
+        onValueChangeFinished = {
+            preview?.let { onSeek(it.toLong()) }
+            preview = null
+        },
+        enabled = playback.seekable,
+        colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant),
+        valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+        modifier = Modifier.fillMaxWidth().semantics {
+            contentDescription = description
+            stateDescription = elapsed
+        },
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        val label = MaterialTheme.typography.labelSmall
+        Text(elapsed, style = label, color = MaterialTheme.colorScheme.primary)
+        if (playback.buffering) Text(stringResource(R.string.preparing), style = label)
+        Text(if (duration > 0) formatDuration(duration) else "--:--", style = label)
     }
 }
 
@@ -257,5 +324,5 @@ private fun SampleWaveform(modifier: Modifier) {
 @Preview(locale = "ja", widthDp = 390, heightDp = 844)
 @Composable
 private fun MainScreenPreview() {
-    VoxTraceTheme { MainScreen(ImportState(), onOpenFile = {}) }
+    VoxTraceTheme { MainScreen(ImportState(), PlaybackState(), {}, {}, {}) }
 }
