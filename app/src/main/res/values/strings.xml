@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">VoxTrace</string>
+    <string name="local">端末内処理</string>
+    <string name="waveform">WAVEFORM</string>
+    <string name="sample">サンプル波形</string>
+    <string name="open_file">ファイルを開く</string>
+    <string name="open_pending">ファイルの読み込みは次のアップデートで対応予定です。</string>
+    <string name="processing">音声処理</string>
+    <string name="voice">音声抽出</string>
+    <string name="noise">ノイズ除去</string>
+    <string name="process">処理を開始</string>
+    <string name="compare">比較再生</string>
+    <string name="original">原音</string>
+    <string name="processed">処理後</string>
+    <string name="play">再生</string>
+    <string name="save">WAV形式で保存</string>
 </resources>
