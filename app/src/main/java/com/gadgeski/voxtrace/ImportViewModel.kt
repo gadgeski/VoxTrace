@@ -7,11 +7,20 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.gadgeski.voxtrace.audio.PeakCollector
+import com.gadgeski.voxtrace.audio.Waveform
+import com.gadgeski.voxtrace.audio.decodePcm
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -34,6 +43,35 @@ class ImportViewModel(application: Application) : AndroidViewModel(application) 
     private val mutableState = MutableStateFlow(ImportState())
     val state = mutableState.asStateFlow()
 
+    private val mutableWaveform =
+        MutableStateFlow<Waveform>(Waveform.Empty)
+    val waveform = mutableWaveform.asStateFlow()
+    private var analysis: Job? = null
+
+    private fun analyze(file: MediaFile) {
+        analysis?.cancel()
+        mutableWaveform.value = Waveform.Loading(null)
+        analysis = flow {
+            val collector = PeakCollector(file.durationMs)
+            var lastPercent: Int? = null
+            decodePcm(getApplication(), file.uri) { buffer, format, timeUs ->
+                collector.consume(buffer, format, timeUs)
+                val percent = collector.percent
+                if (percent != lastPercent) {
+                    lastPercent = percent
+                    emit(Waveform.Loading(percent))
+                }
+            }
+            emit(Waveform.Ready(collector.finish()))
+        }.flowOn(Dispatchers.IO)
+            .catch { error ->
+                if (error !is Exception || error is CancellationException) throw error
+                emit(Waveform.Failed)
+            }
+            .onEach { mutableWaveform.value = it }
+            .launchIn(viewModelScope)
+    }
+
     fun pickerUnavailable() {
         mutableState.value = state.value.copy(error = R.string.no_picker)
     }
@@ -49,6 +87,7 @@ class ImportViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             mutableState.value = try {
                 val file = withContext(Dispatchers.IO) { readMedia(resolver, uri) }
+                analyze(file)
                 ImportState(file = file)
             } catch (e: CancellationException) {
                 throw e

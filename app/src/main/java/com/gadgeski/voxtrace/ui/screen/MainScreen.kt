@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -18,15 +19,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -34,8 +36,9 @@ import com.gadgeski.voxtrace.ImportState
 import com.gadgeski.voxtrace.MediaFile
 import com.gadgeski.voxtrace.PlaybackState
 import com.gadgeski.voxtrace.R
-import java.util.Locale
+import com.gadgeski.voxtrace.audio.Waveform
 import com.gadgeski.voxtrace.ui.theme.VoxTraceTheme
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -45,6 +48,7 @@ private val buttonShape = RoundedCornerShape(12.dp)
 @Composable
 fun MainScreen(
     state: ImportState,
+    waveform: Waveform,
     playback: PlaybackState,
     onToggle: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -61,7 +65,7 @@ fun MainScreen(
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
                 Header()
                 Spacer(Modifier.height(20.dp))
-                WaveformPanel(state.file)
+                WaveformPanel(state.file, waveform, playback, onSeek)
                 Spacer(Modifier.height(14.dp))
                 state.error?.let { message ->
                     Text(
@@ -241,16 +245,31 @@ private fun PlaybackTimeline(playback: PlaybackState, onSeek: (Long) -> Unit) {
 }
 
 @Composable
-private fun WaveformPanel(file: MediaFile?) {
+private fun WaveformPanel(
+    file: MediaFile?,
+    waveform: Waveform,
+    playback: PlaybackState,
+    onSeek: (Long) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val label = MaterialTheme.typography.labelSmall
     Surface(Modifier.border(1.dp, colors.outlineVariant, panelShape), shape = panelShape) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.waveform), Modifier.weight(1f), color = colors.primary, style = label)
-                Text(stringResource(R.string.sample), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                val status = when (waveform) {
+                    Waveform.Empty -> stringResource(R.string.sample)
+                    is Waveform.Loading -> waveform.percent?.let { stringResource(R.string.wave_progress, it) }
+                        ?: stringResource(R.string.analyzing)
+                    Waveform.Failed -> stringResource(R.string.wave_failed)
+                    is Waveform.Ready -> if (playback.seekable) stringResource(R.string.wave_seek) else ""
+                }
+                Text(status, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
-            SampleWaveform(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(96.dp))
+            WaveformCanvas(
+                waveform, playback, onSeek,
+                Modifier.fillMaxWidth().padding(vertical = 12.dp).height(96.dp),
+            )
             if (file != null) {
                 FileDetails(file)
             } else {
@@ -296,9 +315,22 @@ internal fun formatDuration(milliseconds: Long): String {
 }
 
 @Composable
-private fun SampleWaveform(modifier: Modifier) {
+private fun WaveformCanvas(
+    waveform: Waveform,
+    playback: PlaybackState,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier,
+) {
     val colors = MaterialTheme.colorScheme
-    Canvas(modifier) {
+    val duration = playback.durationMs
+    val seek = if (waveform is Waveform.Ready && playback.seekable && duration > 0) {
+        Modifier.pointerInput(duration, onSeek) {
+            detectTapGestures { offset ->
+                onSeek((offset.x / size.width * duration).toLong())
+            }
+        }
+    } else Modifier
+    Canvas(modifier.then(seek)) {
         val grid = colors.outlineVariant.copy(alpha = 0.65f)
         for (i in 0..12) {
             val x = size.width * i / 12
@@ -307,6 +339,35 @@ private fun SampleWaveform(modifier: Modifier) {
         for (i in 0..4) {
             val y = size.height * i / 4
             drawLine(grid, Offset(0f, y), Offset(size.width, y))
+        }
+        val progress = if (duration > 0) (playback.positionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
+        if (waveform is Waveform.Ready) {
+            val peaks = waveform.peaks
+            val bars = (size.width / 2.5.dp.toPx()).toInt().coerceIn(1, peaks.size)
+            repeat(bars) { i ->
+                var peak = 0f
+                for (j in i * peaks.size / bars until (i + 1) * peaks.size / bars) {
+                    peak = maxOf(peak, peaks[j])
+                }
+                val t = (i + 0.5f) / bars
+                val x = t * size.width
+                val h = center.y * 0.95f * kotlin.math.sqrt(peak)
+                drawLine(
+                    colors.primary.copy(alpha = if (t < progress) 1f else 0.55f),
+                    Offset(x, center.y - h), Offset(x, center.y + h),
+                    1.6.dp.toPx(), StrokeCap.Round,
+                )
+            }
+            val cursor = size.width * progress
+            drawLine(colors.onSurface, Offset(cursor, 0f), Offset(cursor, size.height), 1.5.dp.toPx())
+            return@Canvas
+        }
+        if (waveform != Waveform.Empty) {
+            drawLine(grid, Offset(0f, center.y), Offset(size.width, center.y))
+            if (waveform is Waveform.Loading && waveform.percent != null) {
+                drawLine(colors.primary, Offset(0f, center.y), Offset(size.width * waveform.percent / 100, center.y), 2.dp.toPx())
+            }
+            return@Canvas
         }
         val brush = Brush.horizontalGradient(listOf(colors.primary.copy(alpha = 0.35f), colors.primary,
             colors.primary, colors.primary.copy(alpha = 0.35f)))
@@ -324,5 +385,5 @@ private fun SampleWaveform(modifier: Modifier) {
 @Preview(locale = "ja", widthDp = 390, heightDp = 844)
 @Composable
 private fun MainScreenPreview() {
-    VoxTraceTheme { MainScreen(ImportState(), PlaybackState(), {}, {}, {}) }
+    VoxTraceTheme { MainScreen(ImportState(), Waveform.Empty, PlaybackState(), {}, {}, {}) }
 }

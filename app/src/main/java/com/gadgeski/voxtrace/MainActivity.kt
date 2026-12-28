@@ -13,9 +13,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.launch
 import com.gadgeski.voxtrace.ui.screen.MainScreen
 import com.gadgeski.voxtrace.ui.theme.VoxTraceTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model by lazy { ViewModelProvider(this)[ImportViewModel::class.java] }
@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
             VoxTraceTheme {
                 MainScreen(
                     state = model.state.collectAsState().value,
+                    waveform = model.waveform.collectAsState().value,
                     playback = playback.state.collectAsState().value,
                     onToggle = playback::toggle,
                     onSeek = playback::seek,
