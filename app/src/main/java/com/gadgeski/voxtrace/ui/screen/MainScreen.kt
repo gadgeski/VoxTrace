@@ -1,5 +1,6 @@
 package com.gadgeski.voxtrace.ui.screen
 
+import android.text.format.Formatter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,9 +21,17 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.gadgeski.voxtrace.ImportState
+import com.gadgeski.voxtrace.MediaFile
 import com.gadgeski.voxtrace.R
+import java.util.Locale
 import com.gadgeski.voxtrace.ui.theme.VoxTraceTheme
 import kotlin.math.abs
 import kotlin.math.sin
@@ -31,7 +40,7 @@ private val panelShape = RoundedCornerShape(16.dp)
 private val buttonShape = RoundedCornerShape(12.dp)
 
 @Composable
-fun MainScreen(onOpenFile: () -> Unit) {
+fun MainScreen(state: ImportState, onOpenFile: () -> Unit) {
     var voice by rememberSaveable { mutableStateOf(true) }
     var noise by rememberSaveable { mutableStateOf(true) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -43,12 +52,27 @@ fun MainScreen(onOpenFile: () -> Unit) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
                 Header()
                 Spacer(Modifier.height(20.dp))
-                WaveformPanel()
+                WaveformPanel(state.file)
                 Spacer(Modifier.height(14.dp))
-                Button(onOpenFile, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = buttonShape) {
+                state.error?.let { message ->
+                    Text(
+                        stringResource(message),
+                        Modifier.padding(bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Button(
+                    onOpenFile, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    enabled = !state.loading, shape = buttonShape,
+                ) {
                     Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(21.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text(stringResource(R.string.open_file))
+                    val action = when {
+                        state.loading -> R.string.loading
+                        state.file != null -> R.string.change_file
+                        else -> R.string.open_file
+                    }
+                    Text(stringResource(action))
                 }
                 SectionTitle(R.string.processing)
                 Surface(shape = panelShape) {
@@ -150,7 +174,7 @@ private fun PlaybackPanel() {
 }
 
 @Composable
-private fun WaveformPanel() {
+private fun WaveformPanel(file: MediaFile?) {
     val colors = MaterialTheme.colorScheme
     val label = MaterialTheme.typography.labelSmall
     Surface(Modifier.border(1.dp, colors.outlineVariant, panelShape), shape = panelShape) {
@@ -160,11 +184,47 @@ private fun WaveformPanel() {
                 Text(stringResource(R.string.sample), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             SampleWaveform(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(96.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("00:00", style = label)
-                Text("--:--", style = label, color = colors.onSurfaceVariant)
+            if (file != null) {
+                FileDetails(file)
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("00:00", style = label)
+                    Text("--:--", style = label, color = colors.onSurfaceVariant)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun FileDetails(file: MediaFile) {
+    val context = LocalContext.current
+    val duration = file.durationMs?.let { formatDuration(it) }
+        ?: stringResource(R.string.unknown_duration)
+    val size = file.sizeBytes?.let { Formatter.formatFileSize(context, it) }
+        ?: stringResource(R.string.unknown_size)
+    val type = stringResource(if (file.isVideo) R.string.video else R.string.audio)
+    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        Text(
+            file.name ?: stringResource(R.string.unknown_name),
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            stringResource(R.string.media_info, type, duration, size),
+            Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+internal fun formatDuration(milliseconds: Long): String {
+    val seconds = milliseconds / 1000
+    val minutes = seconds / 60
+    return if (minutes >= 60) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", minutes / 60, minutes % 60, seconds % 60)
+    } else {
+        String.format(Locale.ROOT, "%02d:%02d", minutes, seconds % 60)
     }
 }
 
@@ -197,5 +257,5 @@ private fun SampleWaveform(modifier: Modifier) {
 @Preview(locale = "ja", widthDp = 390, heightDp = 844)
 @Composable
 private fun MainScreenPreview() {
-    VoxTraceTheme { MainScreen(onOpenFile = {}) }
+    VoxTraceTheme { MainScreen(ImportState(), onOpenFile = {}) }
 }
